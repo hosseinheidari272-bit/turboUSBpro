@@ -1,0 +1,6 @@
+{
+  "name": "TurboUSB Pro",
+  "description": "High-speed non-root USB tethering & local bandwidth priority shield for Android to laptop.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

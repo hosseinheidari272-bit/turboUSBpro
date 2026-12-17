@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TurboUSB Pro v5.6 — پنل محلی ویندوز</title>
+  <style>
+    :root {
+      --bg: #090d14;
+      --surface: #101724;
+      --surface-2: #151e2f;
+      --border: #223047;
+      --text: #eef3fb;
+      --muted: #93a4be;
+      --cyan: #22d3ee;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --violet: #8b5cf6;
+      --red: #ef4444;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Vazirmatn", "Segoe UI", Tahoma, Arial, sans-serif;
+      line-height: 1.6;
+      min-height: 100vh;
+      padding: 20px 16px 40px;
+    }
+    .container {
+      max-width: 840px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, #06b6d4, #2563eb);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; font-weight: 800; color: #04101b;
+    }
+    .brand h1 { font-size: 19px; font-weight: 800; letter-spacing: -0.2px; }
+    .brand p { font-size: 12.5px; color: var(--muted); }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      background: var(--surface-2); border: 1px solid var(--border);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: var(--green); }
+    .dot.warn { background: var(--amber); }
+    .dot.off { background: #475569; }
+    .dot.err { background: var(--red); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+    .card-title {
+      font-size: 15.5px; font-weight: 800; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+
+    /* 4-Light Live Connection Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    @media (max-width: 700px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+    .step-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 11px 12px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .step-box.ok { border-color: rgba(16,185,129,0.55); background: #0e2420; }
+    .step-box.warn { border-color: rgba(245,158,11,0.5); background: #221d12; }
+    .step-head { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 800; }
+    .step-detail { font-size: 11.5px; color: var(--muted); }
+
+    .speed-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+    @media (max-width: 640px) { .speed-grid { grid-template-columns: 1fr; } }
+    .speed-readout { display: flex; align-items: baseline; gap: 8px; }
+    .speed-num {
+      font-family: Consolas, "Cascadia Mono", monospace;
+      font-size: 46px; font-weight: 800; color: var(--cyan); line-height: 1.1;
+    }
+    .speed-unit { font-size: 16px; font-weight: 700; color: var(--muted); }
+    .metrics-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px;
+    }
+    .metric-box {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 9px 10px; text-align: center;
+    }
+    .metric-label { font-size: 11.5px; color: var(--muted); }
+    .metric-val {
+      font-family: Consolas, monospace; font-size: 15px; font-weight: 800; margin-top: 2px;
+    }
+    canvas#sparkline {
+      width: 100%; height: 112px; display: block;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+    }
+
+    .modes { display: flex; flex-direction: column; gap: 10px; }
+    .mode-card {
+      border: 1.5px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 14px;
+      padding: 14px 16px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .mode-card:hover { border-color: #3a5275; }
+    .mode-card.selected-laptop { border-color: var(--cyan); background: #102333; }
+    .mode-card.selected-phone { border-color: var(--green); background: #0f2622; }
+    .mode-card.selected-double { border-color: var(--violet); background: #1c1733; }
+
+    .mode-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .mode-title { font-size: 15px; font-weight: 800; }
+    .mode-tag {
+      font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: rgba(255,255,255,0.08); color: var(--text);
+    }
+    .mode-desc { font-size: 13px; color: var(--muted); }
+
+    .double-box {
+      margin-top: 12px; padding: 14px; border-radius: 14px;
+      background: #17132c; border: 1px solid #4c3b8d;
+      display: none; flex-direction: column; gap: 10px;
+    }
+    .double-box.visible { display: flex; }
+    .bridge-row {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 10px 12px; border-radius: 10px;
+    }
+    .bridge-addr {
+      font-family: Consolas, monospace; font-size: 14px; font-weight: 700; color: #c4b5fd;
+      direction: ltr;
+    }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      font-size: 13px; color: var(--text);
+    }
+    .toggle-row input { width: 18px; height: 18px; accent-color: var(--violet); cursor: pointer; }
+
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .actions { grid-template-columns: 1fr; } }
+    button {
+      font-family: inherit; font-weight: 800; border: none; border-radius: 14px;
+      cursor: pointer; transition: opacity 0.15s, transform 0.08s;
+      padding: 14px 18px; font-size: 15px;
+    }
+    button:active { transform: scale(0.99); }
+    button:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #2563eb); color: #ffffff;
+    }
+    .btn-secondary {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    }
+    .btn-heal {
+      padding: 8px 14px; font-size: 13px; border-radius: 11px;
+      background: #132c3d; color: #7dd3fc; border: 1px solid #0284c7;
+    }
+    .btn-copy {
+      padding: 7px 12px; font-size: 12.5px; border-radius: 10px;
+      background: #2e2459; color: #ede9fe; border: 1px solid #6d58c4;
+    }
+    .btn-danger {
+      width: 100%;
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      color: #ffffff;
+      font-size: 16px;
+      padding: 16px 20px;
+      border: 1px solid #f87171;
+    }
+
+    .status-banner {
+      padding: 12px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    }
+    .status-banner.error { background: #2d1418; border-color: #7f1d1d; color: #fecaca; }
+    .status-banner.active { background: #0f2922; border-color: #065f46; color: #a7f3d0; }
+
+    .diag-list {
+      display: none; flex-direction: column; gap: 8px; margin-top: 10px;
+    }
+    .diag-list.visible { display: flex; }
+    .diag-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .diag-ok { color: #34d399; font-weight: 800; }
+    .diag-fail { color: #fca5a5; font-weight: 800; }
+
+    .footer-note {
+      text-align: center; font-size: 12px; color: var(--muted); padding-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <h1>TurboUSB Pro <span style="color: var(--cyan); font-size: 14px;">v4.0</span></h1>
+          <p>موتور محلی ضدقطعی ویندوز — بدون تداخل پورت و بدون تغییر درایور USB</p>
+        </div>
+      </div>
+      <div class="badges">
+        <div class="pill"><span id="connDot" class="dot off"></span><span id="connLabel">غیرفعال</span></div>
+        <button class="btn-heal" id="selfHealBtn" onclick="runSelfHeal()">عیب‌یابی و تعمیر خودکار USB</button>
+      </div>
+    </header>
+
+    <!-- 4-Light Live Connection Stepper -->
+    <section class="card">
+      <div class="card-title">
+        <span>وضعیت لحظه‌ای مسیر اتصال (۴ مرحله)</span>
+        <span id="portBadge" style="font-size: 12px; color: var(--muted); font-family: Consolas, monospace; direction: ltr;">18080 / 18088</span>
+      </div>
+      <div id="stepperGrid" class="stepper">
+        <div class="step-box"><div class="step-head"><span class="dot off"></span>۱. کابل USB و گوشی</div><div class="step-detail">در حال بررسی...</div></div>
+        <div class="step-box"><div class="step-head"><span class="dot off"></span>۲. برنامه TurboUSB روی گوشی</div><div class="step-detail">منتظر بررسی...</div></div>
+        <div class="step-box"><div class="step-head"><span class="dot off"></span>۳. تونل پرسرعت USB</div><div class="step-detail">غیرفعال</div></div>
+        <div class="step-box"><div class="step-head"><span class="dot off"></span>۴. اینترنت لپ‌تاپ</div><div class="step-detail">آماده اتصال</div></div>
+      </div>
+      <div id="diagList" class="diag-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>سرعت لحظه‌ای اینترنت روی ویندوز</span>
+        <span id="uptimeText" style="font-size: 12.5px; color: var(--muted); font-family: Consolas, monospace;">00:00</span>
+      </div>
+      <div class="speed-grid">
+        <div>
+          <div class="speed-readout">
+            <span id="speedNum" class="speed-num">0.00</span>
+            <span class="speed-unit">MB/s</span>
+          </div>
+          <div class="metrics-row">
+            <div class="metric-box">
+              <div class="metric-label">آپلود</div>
+              <div id="ulVal" class="metric-val">0.00</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">رکورد سرعت</div>
+              <div id="peakVal" class="metric-val">0.00</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">مصرف جلسه</div>
+              <div id="sessionVal" class="metric-val">0 MB</div>
+            </div>
+          </div>
+        </div>
+        <canvas id="sparkline" width="340" height="112"></canvas>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>وضعیت فیلترشکن شما چطور است؟</span>
+      </div>
+      <div class="modes">
+        <div id="card_laptop_vpn" class="mode-card selected-laptop" onclick="selectMode('laptop_vpn')">
+          <div class="mode-head">
+            <span class="mode-title">۱. فیلترشکن فقط روی لپ‌تاپ (مثل AegisNet One)</span>
+            <span class="mode-tag">بدون قطع شدن USB</span>
+          </div>
+          <div class="mode-desc">
+            مسیر پرسرعت بدون تغییر درایور USB برقرار می‌شود و پروکسی مزاحم ویندوز خاموش می‌ماند تا AegisNet One یا هر فیلترشکن لپ‌تاپی بدون تداخل اجرا شود.
+          </div>
+        </div>
+
+        <div id="card_phone_vpn" class="mode-card" onclick="selectMode('phone_vpn')">
+          <div class="mode-head">
+            <span class="mode-title">۲. فیلترشکن فقط روی گوشی (اشتراک مستقیم با لپ‌تاپ)</span>
+            <span class="mode-tag">تایید سلامت ۲۰۰ OK</span>
+          </div>
+          <div class="mode-desc">
+            پس از تایید سلامت برنامه گوشی، اینترنت فیلترشکن گوشی روی پورت اختصاصی بدون تداخل وارد تمام مرورگرها و برنامه‌های ویندوز می‌شود.
+          </div>
+        </div>
+
+        <div id="card_double_vpn" class="mode-card" onclick="selectMode('double_vpn')">
+          <div class="mode-head">
+            <span class="mode-title">۳. فیلترشکن روی هر دو (هم گوشی + هم لپ‌تاپ / دو لایه)</span>
+            <span class="mode-tag">پل محلی اختصاصی</span>
+          </div>
+          <div class="mode-desc">
+            فیلترشکن گوشی دست‌نخورده می‌ماند و پل محلی بدون تداخل (پورت ۱۸۰۸۰ و ۱۸۰۸۸) آماده می‌شود تا فیلترشکن دوم لپ‌تاپ با پایداری کامل روی آن سوار شود.
+          </div>
+        </div>
+      </div>
+
+      <div id="doubleVpnPanel" class="double-box">
+        <div style="font-size: 13.5px; font-weight: 800; color: #ddd6fe;">
+          آدرس پل محلی بدون تداخل برای فیلترشکن لپ‌تاپ:
+        </div>
+        <div class="bridge-row">
+          <div>
+            <div style="font-size: 12px; color: var(--muted);">مسیر اصلی مرورگر و برنامه‌ها</div>
+            <div id="httpBridgeText" class="bridge-addr">127.0.0.1:18080</div>
+          </div>
+          <button class="btn-copy" onclick="copyFromEl('httpBridgeText', this)">کپی آدرس</button>
+        </div>
+        <div class="bridge-row">
+          <div>
+            <div style="font-size: 12px; color: var(--muted);">مسیر تخصصی فیلترشکن دوم</div>
+            <div id="socksBridgeText" class="bridge-addr">127.0.0.1:18088</div>
+          </div>
+          <button class="btn-copy" onclick="copyFromEl('socksBridgeText', this)">کپی آدرس</button>
+        </div>
+        <label class="toggle-row">
+          <span>تنظیم خودکار روی ویندوز (برای AegisNet One خاموش بگذارید تا تداخل ایجاد نشود)</span>
+          <input type="checkbox" id="doubleSysProxyToggle" />
+        </label>
+      </div>
+    </section>
+
+    <div id="statusBanner" class="status-banner">آماده اتصال — ابتدا در برنامه گوشی دکمه اتصال را بزنید و سپس اینجا دکمه «شروع اتصال پرسرعت» را کلیک کنید.</div>
+
+    <div class="actions">
+      <button class="btn-primary" id="connectBtn" onclick="connectNow()">شروع اتصال پرسرعت ⚡</button>
+      <button class="btn-secondary" onclick="openTether()">باز کردن اشتراک USB گوشی (اختیاری)</button>
+    </div>
+
+    <button class="btn-danger" onclick="safeDisconnect()">
+      غیرفعال کردن و بازگشت به حالت عادی (بازگردانی ایمن ویندوز)
+    </button>
+
+    <div class="footer-note">
+      اجرای امن بدون نیاز به دسترسی Admin — در صورت قطع کابل USB یا بستن برنامه، تنظیمات ویندوز بلافاصله به حالت عادی برمی‌گردد.
+    </div>
+  </div>
+
+  <script>
+    let selectedMode = "laptop_vpn";
+
+    function selectMode(mode) {
+      selectedMode = mode;
+      ["laptop_vpn", "phone_vpn", "double_vpn"].forEach(m => {
+        document.getElementById("card_" + m).className = "mode-card";
+      });
+      if (mode === "laptop_vpn") document.getElementById("card_laptop_vpn").classList.add("selected-laptop");
+      if (mode === "phone_vpn") document.getElementById("card_phone_vpn").classList.add("selected-phone");
+      if (mode === "double_vpn") document.getElementById("card_double_vpn").classList.add("selected-double");
+
+      const panel = document.getElementById("doubleVpnPanel");
+      if (mode === "double_vpn") panel.classList.add("visible");
+      else panel.classList.remove("visible");
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, "0");
+      const s = Math.floor(sec % 60).toString().padStart(2, "0");
+      return m + ":" + s;
+    }
+
+    function drawSparkline(points) {
+      const canvas = document.getElementById("sparkline");
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(147,164,190,0.12)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const y = (h / 4) * i;
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+      if (!points || points.length < 2) return;
+      const maxVal = Math.max(2.0, ...points) * 1.15;
+      const step = w / (points.length - 1);
+
+      ctx.beginPath();
+      points.forEach((v, idx) => {
+        const x = idx * step;
+        const y = h - 10 - (v / maxVal) * (h - 20);
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = selectedMode === "double_vpn" ? "#a78bfa" : (selectedMode === "phone_vpn" ? "#34d399" : "#22d3ee");
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fillStyle = selectedMode === "double_vpn" ? "rgba(139,92,246,0.16)" : "rgba(34,211,238,0.14)";
+      ctx.fill();
+    }
+
+    function showBanner(text, kind) {
+      const b = document.getElementById("statusBanner");
+      b.textContent = text;
+      b.className = "status-banner" + (kind ? " " + kind : "");
+    }
+
+    function renderStepper(steps) {
+      if (!steps || !steps.length) return;
+      const grid = document.getElementById("stepperGrid");
+      grid.innerHTML = "";
+      steps.forEach(st => {
+        const box = document.createElement("div");
+        box.className = "step-box " + (st.state || "off");
+        const head = document.createElement("div");
+        head.className = "step-head";
+        const dot = document.createElement("span");
+        dot.className = "dot " + (st.state || "off");
+        head.appendChild(dot);
+        head.appendChild(document.createTextNode(st.step + ". " + st.label));
+        const detail = document.createElement("div");
+        detail.className = "step-detail";
+        detail.textContent = st.detail || "";
+        box.appendChild(head);
+        box.appendChild(detail);
+        grid.appendChild(box);
+      });
+    }
+
+    async function connectNow() {
+      const btn = document.getElementById("connectBtn");
+      btn.disabled = true;
+      btn.textContent = "در حال تست سلامت و اتصال...";
+      try {
+        const res = await fetch("/api/connect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode: selectedMode,
+            systemProxy: document.getElementById("doubleSysProxyToggle").checked
+          })
+        });
+        const data = await res.json();
+        showBanner(data.message || (data.ok ? "متصل شد." : "خطا در اتصال."), data.ok ? "active" : "error");
+        if (data.status) renderStatus(data.status);
+      } catch (e) {
+        showBanner("ارتباط با موتور محلی ویندوز قطع است.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "شروع اتصال پرسرعت ⚡";
+      }
+    }
+
+    async function safeDisconnect() {
+      try {
+        const res = await fetch("/api/disconnect", { method: "POST" });
+        const data = await res.json();
+        showBanner(data.message || "تمام تنظیمات به حالت عادی برگشت.", "");
+        if (data.status) renderStatus(data.status);
+      } catch (e) {
+        showBanner("خطا در ارتباط با موتور محلی.", "error");
+      }
+    }
+
+    async function openTether() {
+      try {
+        const res = await fetch("/api/open-tether", { method: "POST" });
+        const data = await res.json();
+        showBanner(data.message || "", data.ok ? "active" : "");
+      } catch (e) {}
+    }
+
+    async function runSelfHeal() {
+      const btn = document.getElementById("selfHealBtn");
+      btn.disabled = true;
+      btn.textContent = "در حال عیب‌یابی...";
+      try {
+        const res = await fetch("/api/self-heal", { method: "POST" });
+        const data = await res.json();
+        const list = document.getElementById("diagList");
+        list.innerHTML = "";
+        (data.checks || []).forEach(ch => {
+          const row = document.createElement("div");
+          row.className = "diag-item";
+          const left = document.createElement("span");
+          left.textContent = ch.title + " — " + ch.detail;
+          const right = document.createElement("span");
+          right.className = ch.ok ? "diag-ok" : "diag-fail";
+          right.textContent = ch.ok ? "سالم ✅" : "نیازمند بررسی ❌";
+          row.appendChild(left);
+          row.appendChild(right);
+          list.appendChild(row);
+        });
+        list.classList.add("visible");
+        if (data.actionsTaken && data.actionsTaken.length) {
+          showBanner("تعمیر خودکار انجام شد: " + data.actionsTaken.join(" • "), "active");
+        } else if (data.ok) {
+          showBanner("همه ۷ مرحله عیب‌یابی با موفقیت تایید شدند ✅ آماده اتصال هستید.", "active");
+        } else {
+          showBanner("نتیجه عیب‌یابی بالا را ببینید و مورد قرمز را برطرف کنید.", "error");
+        }
+        if (data.status) renderStatus(data.status);
+      } catch (e) {
+        showBanner("خطا در اجرای عیب‌یابی خودکار.", "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "عیب‌یابی و تعمیر خودکار USB";
+      }
+    }
+
+    function copyFromEl(elId, btn) {
+      const text = document.getElementById(elId).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "کپی شد ✓";
+        setTimeout(() => btn.textContent = orig, 1400);
+      });
+    }
+
+    function renderStatus(s) {
+      document.getElementById("speedNum").textContent = Number(s.downloadMBps || 0).toFixed(2);
+      document.getElementById("ulVal").textContent = Number(s.uploadMBps || 0).toFixed(2) + " MB/s";
+      document.getElementById("peakVal").textContent = Number(s.peakMBps || 0).toFixed(2) + " MB/s";
+      document.getElementById("sessionVal").textContent = Number(s.sessionMB || 0).toFixed(1) + " MB";
+      document.getElementById("uptimeText").textContent = formatTime(s.uptimeSec || 0);
+
+      if (s.httpBridge) document.getElementById("httpBridgeText").textContent = s.httpBridge;
+      if (s.socksBridge) document.getElementById("socksBridgeText").textContent = s.socksBridge;
+      if (s.localHttpPort && s.localSocksPort) {
+        document.getElementById("portBadge").textContent = s.localHttpPort + " / " + s.localSocksPort;
+      }
+
+      const connDot = document.getElementById("connDot");
+      const connLabel = document.getElementById("connLabel");
+      if (s.reconnecting) {
+        connDot.className = "dot warn";
+        connLabel.textContent = "در حال اتصال مجدد...";
+        if (s.message) showBanner(s.message, "");
+      } else if (s.active && s.bridgeOnline) {
+        connDot.className = "dot ok";
+        connLabel.textContent = "متصل و فعال ✅";
+      } else {
+        connDot.className = "dot off";
+        connLabel.textContent = "غیرفعال";
+      }
+
+      renderStepper(s.stepper || []);
+      drawSparkline(s.history || []);
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch("/api/status", { cache: "no-store" });
+        if (res.ok) {
+          const data = await res.json();
+          renderStatus(data);
+        }
+      } catch (e) {}
+    }
+
+    pollStatus();
+    setInterval(pollStatus, 1500);
+  </script>
+</body>
+</html>

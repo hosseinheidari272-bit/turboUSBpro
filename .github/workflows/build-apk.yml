@@ -1,0 +1,86 @@
+name: Build TurboUSB Pro v5.6 APK & Windows Companion
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build, Test & Package TurboUSB Pro v5.6
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Ensure debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
+      - name: Run Android Unit & Live Socket Tests + Build Debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Run Windows Companion Python Syntax & Automated Test Suite
+        run: |
+          python3 -m py_compile WINDOWS_LOCAL/turbo_windows_engine.py
+          python3 -m unittest discover -s WINDOWS_LOCAL -v
+
+      - name: Align, Sign (V1+V2+V3), and Verify APK
+        run: |
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
+          RAW_APK="app/build/outputs/apk/debug/app-debug.apk"
+          mkdir -p out
+          "$BUILD_TOOLS/zipalign" -p -f 4 "$RAW_APK" out/aligned.apk
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks debug.keystore \
+            --ks-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --v4-signing-enabled false \
+            --out out/TurboUSB-Pro-v5.6.apk \
+            out/aligned.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose out/TurboUSB-Pro-v5.6.apk
+
+      - name: Upload TurboUSB Pro v5.6 APK & Windows App Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TurboUSB-Pro-v5.6-Bundle
+          path: |
+            out/TurboUSB-Pro-v5.6.apk
+            WINDOWS_LOCAL/
+            README_FA.txt
+
+      - name: Attach Assets to GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/TurboUSB-Pro-v5.6.apk
+            WINDOWS_LOCAL/TurboUSB_Windows.bat
+            WINDOWS_LOCAL/turbo_downloader.ps1
+            WINDOWS_LOCAL/turbo_socks_bridge.cs
+            WINDOWS_LOCAL/turbo_windows_engine.py
+            WINDOWS_LOCAL/ui.html
+            README_FA.txt
