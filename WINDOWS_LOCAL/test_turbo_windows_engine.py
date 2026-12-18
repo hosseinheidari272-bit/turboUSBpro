@@ -198,6 +198,9 @@ class TestTurboWindowsEngineV4(unittest.TestCase):
         self.assertTrue(any("kill-server" in c for c in cmds))
         self.assertFalse(engine.adb_started_by_us)
 
+    def test_v57_version_alignment(self) -> None:
+        self.assertEqual(eng.APP_VERSION, "5.7.0")
+
 
 if __name__ == "__main__":
     unittest.main()

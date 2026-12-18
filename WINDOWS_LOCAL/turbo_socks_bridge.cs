@@ -1,8 +1,9 @@
-// TurboUSB Pro v5.6 - Native Windows SOCKS5 TCP + UDP-over-TCP Bridge
+// TurboUSB Pro v5.7 - Native Windows SOCKS5 IOCP Async TCP + Multi-Lane DNS/UDP Bridge
 // Pure C# 5.0 (.NET Framework 4.x built-in csc.exe & Add-Type compatible, zero dependencies).
 // Uses named worker classes/methods only (zero inline anonymous delegates) to eliminate CS0121/CS1026.
-// Bridges local RFC 1928 SOCKS5 (TCP CONNECT + UDP ASSOCIATE) for tun2socks/Wintun
-// over TCP-only ADB forwarding to Android ports 18088 (SOCKS5 TCP) and 18089 (UDP-Mux).
+// Architecture:
+//   - TCP CONNECT: Non-blocking IOCP Async (Socket.BeginReceive / BeginSend) -> 0 blocked threads/socket
+//   - UDP ASSOCIATE: Dedicated Express DNS (:53) Mux Lane + 4 Parallel Bulk-UDP Mux Lanes -> zero HoL blocking
 
 using System;
 using System.Collections.Concurrent;
@@ -20,62 +21,39 @@ namespace TurboUsbBridge
         public UdpClient Udp;
         public volatile IPEndPoint ClientEndPoint;
         public volatile bool Closed;
+        public int LaneMask;
     }
 
-    internal sealed class UdpMuxClient
+    internal sealed class UdpMuxLane
     {
         private const byte ATYP_CLOSE = 0x00;
         private const byte ATYP_IPV4 = 0x01;
         private const byte ATYP_IPV6 = 0x04;
-        private const int SIO_UDP_CONNRESET = -1744830452;
 
         private readonly int _upstreamPort;
-        private readonly ConcurrentDictionary<int, UdpAssociation> _sessions = new ConcurrentDictionary<int, UdpAssociation>();
+        private readonly ConcurrentDictionary<int, UdpAssociation> _sessions;
+        private readonly string _laneName;
         private readonly object _connLock = new object();
         private readonly object _writeLock = new object();
         private TcpClient _tcp;
         private NetworkStream _stream;
         private volatile bool _running = true;
 
-        public UdpMuxClient(int upstreamPort)
+        public UdpMuxLane(int upstreamPort, ConcurrentDictionary<int, UdpAssociation> sessions, string laneName)
         {
             _upstreamPort = upstreamPort;
+            _sessions = sessions;
+            _laneName = laneName;
 
             Thread readerThread = new Thread(new ThreadStart(ReadLoop));
             readerThread.IsBackground = true;
+            readerThread.Name = "TurboUdpReader_" + _laneName;
             readerThread.Start();
 
             Thread keepAliveThread = new Thread(new ThreadStart(KeepAliveLoop));
             keepAliveThread.IsBackground = true;
+            keepAliveThread.Name = "TurboUdpKeepAlive_" + _laneName;
             keepAliveThread.Start();
-        }
-
-        public static void DisableUdpConnReset(UdpClient udp)
-        {
-            try
-            {
-                udp.Client.IOControl(SIO_UDP_CONNRESET, new byte[] { 0, 0, 0, 0 }, null);
-            }
-            catch
-            {
-                // Ignore on platforms that do not need this ioctl
-            }
-        }
-
-        public void Register(UdpAssociation assoc)
-        {
-            _sessions[assoc.SessionId] = assoc;
-        }
-
-        public void Unregister(int sessionId)
-        {
-            UdpAssociation removed;
-            if (_sessions.TryRemove(sessionId, out removed))
-            {
-                removed.Closed = true;
-                try { removed.Udp.Close(); } catch { }
-                SendCloseFrame(sessionId);
-            }
         }
 
         public void SendDatagram(int sessionId, byte atyp, byte[] addrBytes, int port, byte[] payload, int payloadOffset, int payloadLen)
@@ -105,7 +83,6 @@ namespace TurboUsbBridge
                     lock (_writeLock)
                     {
                         stream.Write(frame, 0, frame.Length);
-                        stream.Flush();
                     }
                     return;
                 }
@@ -116,7 +93,7 @@ namespace TurboUsbBridge
             }
         }
 
-        private void SendCloseFrame(int sessionId)
+        public void SendCloseFrame(int sessionId)
         {
             try
             {
@@ -128,7 +105,6 @@ namespace TurboUsbBridge
                 lock (_writeLock)
                 {
                     stream.Write(frame, 0, frame.Length);
-                    stream.Flush();
                 }
             }
             catch
@@ -154,7 +130,6 @@ namespace TurboUsbBridge
                     lock (_writeLock)
                     {
                         stream.Write(ping, 0, ping.Length);
-                        stream.Flush();
                     }
                 }
                 catch
@@ -206,7 +181,11 @@ namespace TurboUsbBridge
         {
             byte[] header4 = new byte[4];
             byte[] atypBuf = new byte[1];
+            byte[] addr4 = new byte[4];
+            byte[] addr16 = new byte[16];
             byte[] portLenBuf = new byte[4];
+            byte[] payloadBuf = new byte[65536];
+            byte[] socksUdpBuf = new byte[65560];
 
             while (_running)
             {
@@ -235,14 +214,24 @@ namespace TurboUsbBridge
                     byte atyp = atypBuf[0];
                     if (atyp == ATYP_CLOSE) continue;
 
-                    int addrLen = (atyp == ATYP_IPV4) ? 4 : ((atyp == ATYP_IPV6) ? 16 : -1);
-                    if (addrLen < 0)
+                    int addrLen;
+                    byte[] addrBytes;
+                    if (atyp == ATYP_IPV4)
+                    {
+                        addrLen = 4;
+                        addrBytes = addr4;
+                    }
+                    else if (atyp == ATYP_IPV6)
+                    {
+                        addrLen = 16;
+                        addrBytes = addr16;
+                    }
+                    else
                     {
                         ResetConnection();
                         continue;
                     }
 
-                    byte[] addrBytes = new byte[addrLen];
                     if (!ReadExact(stream, addrBytes, 0, addrLen))
                     {
                         ResetConnection();
@@ -262,8 +251,7 @@ namespace TurboUsbBridge
                         continue;
                     }
 
-                    byte[] payload = new byte[payloadLen];
-                    if (payloadLen > 0 && !ReadExact(stream, payload, 0, payloadLen))
+                    if (payloadLen > 0 && !ReadExact(stream, payloadBuf, 0, payloadLen))
                     {
                         ResetConnection();
                         continue;
@@ -277,21 +265,21 @@ namespace TurboUsbBridge
                         {
                             // Wrap into RFC 1928 SOCKS5 UDP reply datagram:
                             // [0x00, 0x00, 0x00, ATYP, SRC.ADDR, SRC.PORT, DATA]
-                            byte[] socksUdp = new byte[4 + addrLen + 2 + payloadLen];
-                            socksUdp[0] = 0x00;
-                            socksUdp[1] = 0x00;
-                            socksUdp[2] = 0x00;
-                            socksUdp[3] = atyp;
-                            Buffer.BlockCopy(addrBytes, 0, socksUdp, 4, addrLen);
-                            socksUdp[4 + addrLen] = (byte)((srcPort >> 8) & 0xFF);
-                            socksUdp[5 + addrLen] = (byte)(srcPort & 0xFF);
+                            int totalLen = 4 + addrLen + 2 + payloadLen;
+                            socksUdpBuf[0] = 0x00;
+                            socksUdpBuf[1] = 0x00;
+                            socksUdpBuf[2] = 0x00;
+                            socksUdpBuf[3] = atyp;
+                            Buffer.BlockCopy(addrBytes, 0, socksUdpBuf, 4, addrLen);
+                            socksUdpBuf[4 + addrLen] = (byte)((srcPort >> 8) & 0xFF);
+                            socksUdpBuf[5 + addrLen] = (byte)(srcPort & 0xFF);
                             if (payloadLen > 0)
                             {
-                                Buffer.BlockCopy(payload, 0, socksUdp, 6 + addrLen, payloadLen);
+                                Buffer.BlockCopy(payloadBuf, 0, socksUdpBuf, 6 + addrLen, payloadLen);
                             }
                             try
                             {
-                                assoc.Udp.Send(socksUdp, socksUdp.Length, targetEp);
+                                assoc.Udp.Send(socksUdpBuf, totalLen, targetEp);
                             }
                             catch
                             {
@@ -312,12 +300,6 @@ namespace TurboUsbBridge
         {
             _running = false;
             ResetConnection();
-            foreach (var kv in _sessions)
-            {
-                kv.Value.Closed = true;
-                try { kv.Value.Udp.Close(); } catch { }
-            }
-            _sessions.Clear();
         }
 
         private static bool ReadExact(Stream s, byte[] buf, int offset, int count)
@@ -346,51 +328,293 @@ namespace TurboUsbBridge
         }
     }
 
-    internal sealed class PipeWorker
+    internal sealed class MultiLaneUdpMuxClient
     {
-        private readonly Stream _src;
-        private readonly Stream _dst;
-        private readonly TcpClient _dstTcp;
-        private readonly ManualResetEvent _doneEvent;
-        private int[] _remainingRef;
+        private const int BULK_LANE_COUNT = 4;
+        private const int DNS_LANE_BIT = 16;
+        private const int SIO_UDP_CONNRESET = -1744830452;
 
-        public PipeWorker(Stream src, Stream dst, TcpClient dstTcp, ManualResetEvent doneEvent, int[] remainingRef)
+        private readonly ConcurrentDictionary<int, UdpAssociation> _sessions = new ConcurrentDictionary<int, UdpAssociation>();
+        private readonly UdpMuxLane _dnsLane;
+        private readonly UdpMuxLane[] _bulkLanes;
+
+        public MultiLaneUdpMuxClient(int upstreamPort)
         {
-            _src = src;
-            _dst = dst;
-            _dstTcp = dstTcp;
-            _doneEvent = doneEvent;
-            _remainingRef = remainingRef;
+            _dnsLane = new UdpMuxLane(upstreamPort, _sessions, "DNS53");
+            _bulkLanes = new UdpMuxLane[BULK_LANE_COUNT];
+            for (int i = 0; i < BULK_LANE_COUNT; i++)
+            {
+                _bulkLanes[i] = new UdpMuxLane(upstreamPort, _sessions, "BULK" + i.ToString());
+            }
         }
 
-        public static void Execute(object state)
-        {
-            PipeWorker w = (PipeWorker)state;
-            w.Run();
-        }
-
-        private void Run()
+        public static void DisableUdpConnReset(UdpClient udp)
         {
             try
             {
-                Program.Pipe(_src, _dst, _dstTcp);
+                udp.Client.IOControl(SIO_UDP_CONNRESET, new byte[] { 0, 0, 0, 0 }, null);
             }
-            finally
+            catch
             {
-                if (Interlocked.Decrement(ref _remainingRef[0]) == 0)
+                // Ignore on platforms that do not need this ioctl
+            }
+        }
+
+        public void Register(UdpAssociation assoc)
+        {
+            _sessions[assoc.SessionId] = assoc;
+        }
+
+        public void SendDatagram(UdpAssociation assoc, byte atyp, byte[] addrBytes, int port, byte[] payload, int payloadOffset, int payloadLen)
+        {
+            if (port == 53)
+            {
+                SetLaneBit(assoc, 1 << DNS_LANE_BIT);
+                _dnsLane.SendDatagram(assoc.SessionId, atyp, addrBytes, port, payload, payloadOffset, payloadLen);
+                return;
+            }
+
+            int laneIdx = (assoc.SessionId & 0x7FFFFFFF) % BULK_LANE_COUNT;
+            SetLaneBit(assoc, 1 << laneIdx);
+            _bulkLanes[laneIdx].SendDatagram(assoc.SessionId, atyp, addrBytes, port, payload, payloadOffset, payloadLen);
+        }
+
+        public void Unregister(int sessionId)
+        {
+            UdpAssociation removed;
+            if (_sessions.TryRemove(sessionId, out removed))
+            {
+                removed.Closed = true;
+                try { removed.Udp.Close(); } catch { }
+                int mask = Thread.VolatileRead(ref removed.LaneMask);
+                if ((mask & (1 << DNS_LANE_BIT)) != 0)
                 {
-                    try { _doneEvent.Set(); } catch { }
+                    _dnsLane.SendCloseFrame(sessionId);
+                }
+                for (int i = 0; i < BULK_LANE_COUNT; i++)
+                {
+                    if ((mask & (1 << i)) != 0)
+                    {
+                        _bulkLanes[i].SendCloseFrame(sessionId);
+                    }
                 }
             }
+        }
+
+        public void Stop()
+        {
+            _dnsLane.Stop();
+            for (int i = 0; i < BULK_LANE_COUNT; i++)
+            {
+                _bulkLanes[i].Stop();
+            }
+            foreach (var kv in _sessions)
+            {
+                kv.Value.Closed = true;
+                try { kv.Value.Udp.Close(); } catch { }
+            }
+            _sessions.Clear();
+        }
+
+        private static void SetLaneBit(UdpAssociation assoc, int bit)
+        {
+            while (true)
+            {
+                int current = Thread.VolatileRead(ref assoc.LaneMask);
+                if ((current & bit) != 0) return;
+                int updated = current | bit;
+                if (Interlocked.CompareExchange(ref assoc.LaneMask, updated, current) == current) return;
+            }
+        }
+    }
+
+    internal sealed class AsyncHalfPipe
+    {
+        private const int BUFFER_SIZE = 262144;
+
+        private readonly Socket _src;
+        private readonly Socket _dst;
+        private readonly AsyncTcpBridge _owner;
+        private readonly byte[] _buffer = new byte[BUFFER_SIZE];
+        private readonly AsyncCallback _onReceive;
+        private readonly AsyncCallback _onSend;
+        private int _sendOffset;
+        private int _sendRemaining;
+        private int _finished;
+
+        public AsyncHalfPipe(Socket src, Socket dst, AsyncTcpBridge owner)
+        {
+            _src = src;
+            _dst = dst;
+            _owner = owner;
+            _onReceive = new AsyncCallback(OnReceive);
+            _onSend = new AsyncCallback(OnSend);
+        }
+
+        public void Start()
+        {
+            BeginReceive();
+        }
+
+        private void BeginReceive()
+        {
+            if (_owner.IsClosed || Thread.VolatileRead(ref _finished) != 0)
+            {
+                Finish();
+                return;
+            }
+            try
+            {
+                _src.BeginReceive(_buffer, 0, _buffer.Length, SocketFlags.None, _onReceive, null);
+            }
+            catch
+            {
+                Finish();
+            }
+        }
+
+        private void OnReceive(IAsyncResult ar)
+        {
+            int n = 0;
+            SocketError err = SocketError.Success;
+            try
+            {
+                n = _src.EndReceive(ar, out err);
+            }
+            catch
+            {
+                Finish();
+                return;
+            }
+
+            if (err != SocketError.Success || n <= 0)
+            {
+                try { _dst.Shutdown(SocketShutdown.Send); } catch { }
+                Finish();
+                return;
+            }
+
+            _sendOffset = 0;
+            _sendRemaining = n;
+            BeginSendChunk();
+        }
+
+        private void BeginSendChunk()
+        {
+            if (_owner.IsClosed || Thread.VolatileRead(ref _finished) != 0)
+            {
+                Finish();
+                return;
+            }
+            try
+            {
+                _dst.BeginSend(_buffer, _sendOffset, _sendRemaining, SocketFlags.None, _onSend, null);
+            }
+            catch
+            {
+                _owner.ForceAbort();
+                Finish();
+            }
+        }
+
+        private void OnSend(IAsyncResult ar)
+        {
+            int sent = 0;
+            SocketError err = SocketError.Success;
+            try
+            {
+                sent = _dst.EndSend(ar, out err);
+            }
+            catch
+            {
+                _owner.ForceAbort();
+                Finish();
+                return;
+            }
+
+            if (err != SocketError.Success || sent <= 0)
+            {
+                _owner.ForceAbort();
+                Finish();
+                return;
+            }
+
+            _sendOffset += sent;
+            _sendRemaining -= sent;
+            if (_sendRemaining > 0)
+            {
+                BeginSendChunk();
+            }
+            else
+            {
+                BeginReceive();
+            }
+        }
+
+        private void Finish()
+        {
+            if (Interlocked.CompareExchange(ref _finished, 1, 0) == 0)
+            {
+                _owner.NotifyHalfPipeClosed();
+            }
+        }
+    }
+
+    internal sealed class AsyncTcpBridge
+    {
+        private readonly TcpClient _client;
+        private readonly TcpClient _upstream;
+        private readonly AsyncHalfPipe _clientToUp;
+        private readonly AsyncHalfPipe _upToClient;
+        private int _remainingHalfPipes = 2;
+        private int _closedAll;
+
+        public AsyncTcpBridge(TcpClient client, TcpClient upstream)
+        {
+            _client = client;
+            _upstream = upstream;
+            _clientToUp = new AsyncHalfPipe(client.Client, upstream.Client, this);
+            _upToClient = new AsyncHalfPipe(upstream.Client, client.Client, this);
+        }
+
+        public bool IsClosed
+        {
+            get { return Thread.VolatileRead(ref _closedAll) != 0; }
+        }
+
+        public void Start()
+        {
+            _clientToUp.Start();
+            _upToClient.Start();
+        }
+
+        public void NotifyHalfPipeClosed()
+        {
+            if (Interlocked.Decrement(ref _remainingHalfPipes) <= 0)
+            {
+                CloseBoth();
+            }
+        }
+
+        public void ForceAbort()
+        {
+            CloseBoth();
+        }
+
+        private void CloseBoth()
+        {
+            if (Interlocked.CompareExchange(ref _closedAll, 1, 0) != 0) return;
+            try { _upstream.Close(); } catch { }
+            try { _client.Close(); } catch { }
         }
     }
 
     internal sealed class UdpReaderWorker
     {
         private readonly UdpAssociation _assoc;
-        private readonly UdpMuxClient _udpMux;
+        private readonly MultiLaneUdpMuxClient _udpMux;
 
-        public UdpReaderWorker(UdpAssociation assoc, UdpMuxClient udpMux)
+        public UdpReaderWorker(UdpAssociation assoc, MultiLaneUdpMuxClient udpMux)
         {
             _assoc = assoc;
             _udpMux = udpMux;
@@ -399,7 +623,6 @@ namespace TurboUsbBridge
         public void Run()
         {
             UdpClient udp = _assoc.Udp;
-            int sessionId = _assoc.SessionId;
             while (!_assoc.Closed)
             {
                 try
@@ -469,7 +692,7 @@ namespace TurboUsbBridge
                     int payloadLen = pkt.Length - pos;
                     if (payloadLen < 0) continue;
 
-                    _udpMux.SendDatagram(sessionId, outAtyp, ipBytes, destPort, pkt, pos, payloadLen);
+                    _udpMux.SendDatagram(_assoc, outAtyp, ipBytes, destPort, pkt, pos, payloadLen);
                 }
                 catch (ObjectDisposedException)
                 {
@@ -494,7 +717,7 @@ namespace TurboUsbBridge
         private static int _upstreamSocksPort = 18088;
         private static int _upstreamUdpMuxPort = 18089;
         private static int _nextSessionId = 1;
-        private static UdpMuxClient _udpMux;
+        private static MultiLaneUdpMuxClient _udpMux;
         private static TcpListener _listener;
 
         public static int Main(string[] args)
@@ -508,13 +731,13 @@ namespace TurboUsbBridge
             if (args.Length >= 2) int.TryParse(args[1], out _upstreamSocksPort);
             if (args.Length >= 3) int.TryParse(args[2], out _upstreamUdpMuxPort);
 
-            ThreadPool.SetMinThreads(128, 128);
-            _udpMux = new UdpMuxClient(_upstreamUdpMuxPort);
+            ThreadPool.SetMinThreads(512, 512);
+            _udpMux = new MultiLaneUdpMuxClient(_upstreamUdpMuxPort);
 
             _listener = new TcpListener(IPAddress.Loopback, _listenPort);
             try
             {
-                _listener.Start(256);
+                _listener.Start(512);
             }
             catch (Exception ex)
             {
@@ -522,7 +745,7 @@ namespace TurboUsbBridge
                 _udpMux.Stop();
                 return 1;
             }
-            Console.WriteLine("TurboUSB SOCKS5 Bridge READY on 127.0.0.1:" + _listenPort +
+            Console.WriteLine("TurboUSB v5.7 SOCKS5 Bridge READY [IOCP Async + 5-Lane DNS/UDP] on 127.0.0.1:" + _listenPort +
                 " -> TCP:" + _upstreamSocksPort + " | UDP-Mux:" + _upstreamUdpMuxPort);
 
             Console.CancelKeyPress += new ConsoleCancelEventHandler(OnCancelKeyPress);
@@ -562,8 +785,8 @@ namespace TurboUsbBridge
             try
             {
                 client.NoDelay = true;
-                client.ReceiveBufferSize = 524288;
-                client.SendBufferSize = 524288;
+                client.ReceiveBufferSize = 1048576;
+                client.SendBufferSize = 1048576;
                 NetworkStream stream = client.GetStream();
 
                 // 1. SOCKS5 Greeting: [VER][NMETHODS][METHODS...]
@@ -585,7 +808,6 @@ namespace TurboUsbBridge
                 }
                 // Reply NO AUTH (0x05, 0x00)
                 stream.Write(new byte[] { 0x05, 0x00 }, 0, 2);
-                stream.Flush();
 
                 // 2. SOCKS5 Request Header: [VER][CMD][RSV][ATYP]
                 byte[] reqHdr = new byte[4];
@@ -651,6 +873,7 @@ namespace TurboUsbBridge
         private static void HandleTcpConnect(TcpClient client, NetworkStream clientStream, byte[] reqHdr, byte[] addrRaw, byte[] portRaw)
         {
             TcpClient upstream = null;
+            bool handedOff = false;
             try
             {
                 upstream = new TcpClient();
@@ -663,7 +886,6 @@ namespace TurboUsbBridge
 
                 // Forward SOCKS5 greeting + original CONNECT frame to Android SOCKS5 engine
                 upStream.Write(new byte[] { 0x05, 0x01, 0x00 }, 0, 3);
-                upStream.Flush();
 
                 byte[] upGreet = new byte[2];
                 if (!ReadExact(upStream, upGreet, 0, 2) || upGreet[0] != 0x05 || upGreet[1] != 0x00)
@@ -677,18 +899,11 @@ namespace TurboUsbBridge
                 Buffer.BlockCopy(addrRaw, 0, fullReq, 4, addrRaw.Length);
                 Buffer.BlockCopy(portRaw, 0, fullReq, 4 + addrRaw.Length, 2);
                 upStream.Write(fullReq, 0, fullReq.Length);
-                upStream.Flush();
 
-                // Pipe upstream SOCKS5 reply + all bidirectional payload directly at wire speed!
-                using (ManualResetEvent done = new ManualResetEvent(false))
-                {
-                    int[] remaining = new int[] { 2 };
-                    PipeWorker c2u = new PipeWorker(clientStream, upStream, upstream, done, remaining);
-                    PipeWorker u2c = new PipeWorker(upStream, clientStream, client, done, remaining);
-                    ThreadPool.QueueUserWorkItem(new WaitCallback(PipeWorker.Execute), c2u);
-                    ThreadPool.QueueUserWorkItem(new WaitCallback(PipeWorker.Execute), u2c);
-                    done.WaitOne();
-                }
+                // Hand off to non-blocking IOCP AsyncTcpBridge (0 blocked threads per socket)
+                AsyncTcpBridge bridge = new AsyncTcpBridge(client, upstream);
+                bridge.Start();
+                handedOff = true;
             }
             catch
             {
@@ -696,8 +911,11 @@ namespace TurboUsbBridge
             }
             finally
             {
-                try { if (upstream != null) upstream.Close(); } catch { }
-                try { client.Close(); } catch { }
+                if (!handedOff)
+                {
+                    try { if (upstream != null) upstream.Close(); } catch { }
+                    try { client.Close(); } catch { }
+                }
             }
         }
 
@@ -706,7 +924,7 @@ namespace TurboUsbBridge
             UdpClient udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
             udp.Client.ReceiveBufferSize = 1048576;
             udp.Client.SendBufferSize = 1048576;
-            UdpMuxClient.DisableUdpConnReset(udp);
+            MultiLaneUdpMuxClient.DisableUdpConnReset(udp);
 
             int boundPort = ((IPEndPoint)udp.Client.LocalEndPoint).Port;
             int sessionId = Interlocked.Increment(ref _nextSessionId);
@@ -726,7 +944,6 @@ namespace TurboUsbBridge
                 (byte)(boundPort & 0xFF)
             };
             controlStream.Write(reply, 0, reply.Length);
-            controlStream.Flush();
 
             // Receive UDP datagrams from tun2socks on a dedicated named-method thread
             UdpReaderWorker readerWorker = new UdpReaderWorker(assoc, _udpMux);
@@ -751,33 +968,10 @@ namespace TurboUsbBridge
             }
         }
 
-        public static void Pipe(Stream src, Stream dst, TcpClient dstTcp)
-        {
-            byte[] buf = new byte[262144];
-            try
-            {
-                int r;
-                while ((r = src.Read(buf, 0, buf.Length)) > 0)
-                {
-                    dst.Write(buf, 0, r);
-                    dst.Flush();
-                }
-            }
-            catch
-            {
-                // Stream closed or reset
-            }
-            finally
-            {
-                try { dstTcp.Client.Shutdown(SocketShutdown.Send); } catch { }
-            }
-        }
-
         private static void SendSocksError(Stream s, byte rep)
         {
             byte[] err = new byte[] { 0x05, rep, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
             s.Write(err, 0, err.Length);
-            s.Flush();
         }
 
         private static bool ReadExact(Stream s, byte[] buf, int offset, int count)

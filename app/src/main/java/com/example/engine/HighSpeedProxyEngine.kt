@@ -653,7 +653,7 @@ class HighSpeedProxyEngine(
             trackedSockets.add(client)
             currentScope.launch(elasticIoDispatcher) {
                 try {
-                    configureHighThroughputSocket(client, adaptiveGovernor.currentGear.socketBufferBytes)
+                    configureHighThroughputSocket(client, maxOf(adaptiveGovernor.currentGear.socketBufferBytes, 1_048_576))
                     handler.handleConnection(client, currentScope)
                 } finally {
                     runCatching { client.close() }
@@ -888,7 +888,7 @@ class HighSpeedProxyEngine(
     }
 
     companion object {
-        const val ENGINE_VERSION = "5.6.0"
+        const val ENGINE_VERSION = "5.7.0"
         const val DEFAULT_HTTP_PORT = 18080
         const val DEFAULT_SOCKS_PORT = 18088
         const val DEFAULT_UDP_RELAY_PORT = 18089

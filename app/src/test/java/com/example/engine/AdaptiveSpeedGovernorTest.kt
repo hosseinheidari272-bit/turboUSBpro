@@ -187,4 +187,27 @@ class AdaptiveSpeedGovernorTest {
             ),
         )
     }
+
+    @Test
+    fun `v57 fair share baseline ECO uses 64KB chunk and 512KB buffer and upshifts immediately on 5 streams`() {
+        val gov = AdaptiveSpeedGovernor()
+        val t = 2_000L
+        val eco = gov.reset(ConnectionMode.FAIR_SHARE, nowMs = t)
+        assertEquals(SpeedGear.ECO, eco)
+        assertEquals(65_536, eco.copyChunkBytes)
+        assertEquals(524_288, eco.socketBufferBytes)
+
+        // Opening 5 browser tabs/connections immediately boosts to BOOST in Fair-Share
+        val boosted = gov.sample(
+            totalRelayedBytes = 64L * 1024L,
+            activeTcpStreams = 5,
+            activeUdpSessions = 0,
+            mode = ConnectionMode.FAIR_SHARE,
+            chainedTunnelMode = false,
+            nowMs = t + 250L,
+        )
+        assertEquals(SpeedGear.BOOST, boosted)
+        assertEquals(196_608, boosted.copyChunkBytes)
+        assertEquals(786_432, boosted.socketBufferBytes)
+    }
 }

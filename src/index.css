@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("/fonts/vazirmatn.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus_jakarta_sans.ttf") format("truetype");
+  font-weight: 200 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/jetbrains_mono.ttf") format("truetype");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --obsidian-canvas: #090d14;
+  --obsidian-surface: #101724;
+  --obsidian-elevated: #151e2f;
+  --obsidian-border: #223047;
+  --calm-emerald: #10b981;
+  --calm-emerald-container: #0b382a;
+  --sky-blue: #0ea5e9;
+  --sky-blue-container: #0c2e45;
+  --warm-amber: #f59e0b;
+  --warm-amber-container: #3a280a;
+  --electric-violet: #8b5cf6;
+  --electric-violet-container: #28194e;
+  --crimson-reset: #e11d48;
+  --crimson-reset-container: #3e0b1a;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+}
+
+body {
+  background-color: var(--obsidian-canvas);
+  color: var(--text-primary);
+  font-family: "Vazirmatn", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  margin: 0;
+  min-height: 100vh;
+}
+
+html[dir="ltr"] body {
+  font-family: "Plus Jakarta Sans", "Vazirmatn", system-ui, -apple-system, sans-serif;
+}
+
+.font-mono-tnum {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle dark scrollbar matching Obsidian theme */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090d14;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #223047;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334766;
+}

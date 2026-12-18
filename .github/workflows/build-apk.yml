@@ -1,4 +1,4 @@
-name: Build TurboUSB Pro v5.6 APK & Windows Companion
+name: Build TurboUSB Pro v5.7 APK & Windows Companion
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build, Test & Package TurboUSB Pro v5.6
+    name: Build, Test & Package TurboUSB Pro v5.7
     runs-on: ubuntu-latest
 
     steps:
@@ -59,16 +59,16 @@ jobs:
             --v2-signing-enabled true \
             --v3-signing-enabled true \
             --v4-signing-enabled false \
-            --out out/TurboUSB-Pro-v5.6.apk \
+            --out out/TurboUSB-Pro-v5.7.apk \
             out/aligned.apk
-          "$BUILD_TOOLS/apksigner" verify --verbose out/TurboUSB-Pro-v5.6.apk
+          "$BUILD_TOOLS/apksigner" verify --verbose out/TurboUSB-Pro-v5.7.apk
 
-      - name: Upload TurboUSB Pro v5.6 APK & Windows App Artifacts
+      - name: Upload TurboUSB Pro v5.7 APK & Windows App Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TurboUSB-Pro-v5.6-Bundle
+          name: TurboUSB-Pro-v5.7-Bundle
           path: |
-            out/TurboUSB-Pro-v5.6.apk
+            out/TurboUSB-Pro-v5.7.apk
             WINDOWS_LOCAL/
             README_FA.txt
 
@@ -77,7 +77,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/TurboUSB-Pro-v5.6.apk
+            out/TurboUSB-Pro-v5.7.apk
             WINDOWS_LOCAL/TurboUSB_Windows.bat
             WINDOWS_LOCAL/turbo_downloader.ps1
             WINDOWS_LOCAL/turbo_socks_bridge.cs

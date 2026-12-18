@@ -40,7 +40,7 @@ except ImportError:
 HOST = "127.0.0.1"
 DEFAULT_UI_PORT = 8788
 FALLBACK_UI_PORT = 8789
-APP_VERSION = "5.6.0"
+APP_VERSION = "5.7.0"
 
 # Dedicated collision-free TurboUSB v4 ports (avoids AegisNet One 10808, v2rayN 10808/10809, dev 8080)
 REMOTE_HTTP_PORT = 18080

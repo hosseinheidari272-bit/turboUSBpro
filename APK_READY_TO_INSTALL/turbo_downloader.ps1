@@ -1,5 +1,5 @@
 <#
-  TurboUSB Pro v5.6 - Bulletproof Multi-Engine Offline Tool Downloader
+  TurboUSB Pro v5.7 - Bulletproof Multi-Engine Offline Tool Downloader
   Solves:
     1. Step 7/9 virtual card setup over USB via Phone SOCKS5h (DNS on phone) + Phone HTTP + .NET fallback
     2. Official signed local wintun.dll auto-harvest (Wintun >= 0.14 verified by FileVersion + Authenticode)
@@ -193,7 +193,7 @@ function Invoke-CurlDownloadCore {
         [void]$argsList.Add("--ssl-no-revoke")
     }
     [void]$argsList.Add("-A")
-    [void]$argsList.Add("TurboUSB-Pro/5.6")
+    [void]$argsList.Add("TurboUSB-Pro/5.7")
     foreach ($a in $ExtraArgs) { [void]$argsList.Add($a) }
     [void]$argsList.Add("-o")
     [void]$argsList.Add($OutFile)
@@ -265,7 +265,7 @@ function Invoke-WebClientDownload {
     $wc = $null
     try {
         $wc = New-Object System.Net.WebClient
-        $wc.Headers.Add("User-Agent", "TurboUSB-Pro/5.6")
+        $wc.Headers.Add("User-Agent", "TurboUSB-Pro/5.7")
         if ($BypassProxy) {
             $wc.Proxy = $null
         } elseif (-not [string]::IsNullOrWhiteSpace($ProxyUrl)) {
@@ -725,7 +725,7 @@ if (-not [string]::IsNullOrWhiteSpace($ShortcutTarget)) {
         if (-not [string]::IsNullOrWhiteSpace($ShortcutWorkDir)) {
             $sc.WorkingDirectory = $ShortcutWorkDir
         }
-        $sc.Description = "TurboUSB Pro v5.6 Windows Companion"
+        $sc.Description = "TurboUSB Pro v5.7 Windows Companion"
         $sc.Save()
         Write-Output "      [OK] Desktop shortcut created."
     } catch {

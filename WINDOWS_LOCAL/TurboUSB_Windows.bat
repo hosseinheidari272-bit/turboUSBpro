@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 chcp 65001 >nul
-title TurboUSB Pro v5.6 - Full-System USB Engine [Auto-Wake + Proton VPN + Adaptive Boost]
+title TurboUSB Pro v5.7 - Full-System USB Engine [Auto-Wake + Proton VPN + Multi-Lane Boost]
 
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
@@ -48,7 +48,7 @@ set "TUN_EXE=%TUN_DIR%\tun2socks.exe"
 set "WINTUN_DLL=%TUN_DIR%\wintun.dll"
 set "BRIDGE_EXE=%TOOLS_DIR%\turbo_socks_bridge.exe"
 set "BRIDGE_VER_FILE=%TOOLS_DIR%\.bridge_ver"
-set "BRIDGE_EXPECTED_VER=5.6.0"
+set "BRIDGE_EXPECTED_VER=5.7.0"
 set "SESSION_FILE=%TOOLS_DIR%\.turbo_session.state"
 set "ADB_OWNER_FILE=%TOOLS_DIR%\.turbo_adb_owner"
 set "PROXY_BACKUP=%TOOLS_DIR%\.proxy_backup.json"
@@ -88,11 +88,11 @@ if /I "%~1"=="AUTO_2" goto :START_MODE_2
 cls
 call :DETECT_TOOLS
 echo ============================================================================
-echo        TurboUSB Pro v5.6 - Isolated Full-System USB Network Companion
-echo   Auto-Wake Phone + Hardened Wintun 0.14+ + 4-Gear Adaptive Speed Boost
+echo        TurboUSB Pro v5.7 - Isolated Full-System USB Network Companion
+echo   Auto-Wake Phone + Wintun 0.14+ [MTU 1280] + IOCP Multi-Lane DNS/UDP
 echo ============================================================================
 echo.
-echo   Build Version   : v5.6.0 [Always replace entire old folder after Export ZIP]
+echo   Build Version   : v5.7.0 [Always replace entire old folder after Export ZIP]
 echo   Active Folder   : %SCRIPT_DIR%
 echo   Admin [UAC]     : !ADMIN_STATUS!
 echo   USB Tool [ADB]  : !ADB_STATUS!
@@ -224,7 +224,7 @@ exit /b 0
 :: ============================================================================
 :LOG_INIT
 > "%LOG_FILE%" echo ============================================================================
->> "%LOG_FILE%" echo TurboUSB Pro v5.6 - Isolated CMD Connection and Diagnostic Report
+>> "%LOG_FILE%" echo TurboUSB Pro v5.7 - Isolated CMD Connection and Diagnostic Report
 >> "%LOG_FILE%" echo Timestamp : %DATE% %TIME%
 >> "%LOG_FILE%" echo Mode      : %CUR_MODE_NAME%
 >> "%LOG_FILE%" echo ============================================================================
@@ -313,7 +313,7 @@ call :DETECT_TOOLS
 call :LOG_INIT
 
 call :LOG "============================================================================"
-call :LOG "  TurboUSB Pro v5.6 - Isolated Full Virtual Network Card [TCP + UDP + Auto-Wake]"
+call :LOG "  TurboUSB Pro v5.7 - Isolated Full Virtual Network Card [IOCP + 5-Lane UDP]"
 call :LOG "  Selected : !CUR_MODE_NAME!"
 call :LOG "  Folder   : %SCRIPT_DIR%"
 call :LOG "  Log File : %LOG_FILE%"
@@ -425,18 +425,18 @@ call :LOG "  [OK] Phone Engine Healthy. Response: !HEALTH_DETAIL!"
 echo(!HEALTH_DETAIL!| find /I "udpPort" >nul
 if !errorlevel! neq 0 (
     call :LOG "  [WARN] Phone app looks older than v4.2 [no udpPort in health JSON]."
-    call :LOG "         Run Option [8] to install TurboUSB-Pro.apk v5.6 in 2 seconds over USB."
+    call :LOG "         Run Option [8] to install TurboUSB-Pro.apk v5.7 in 2 seconds over USB."
 )
-echo(!HEALTH_DETAIL!| find /I "5.6.0" >nul
+echo(!HEALTH_DETAIL!| find /I "5.7.0" >nul
 if !errorlevel! neq 0 (
-    call :LOG "  [NOTE] Phone APK is not v5.6.0 yet. Transfer/install latest APK [Option 8] for best stability."
+    call :LOG "  [NOTE] Phone APK is not v5.7.0 yet. Transfer/install latest APK [Option 8] for best speed."
 )
 
 :: --- STEP 7/9: ENSURE WINTUN + TUN2SOCKS + NATIVE .NET SOCKS5 BRIDGE ---
-call :LOG "[STEP 7/9] Preparing Wintun 0.14+ driver + tun2socks + native TCP/UDP bridge..."
+call :LOG "[STEP 7/9] Preparing Wintun 0.14+ driver + tun2socks + IOCP Multi-Lane bridge..."
 call :ENSURE_TUN_AND_BRIDGE
 if "!PREP_OK!"=="0" goto :ERR_PREP_FAIL
-call :LOG "  [OK] Virtual driver and 1MB native bridge ready."
+call :LOG "  [OK] Virtual driver and IOCP Multi-Lane native bridge ready."
 
 :: --- STEP 8/9: HARDENED DEFENDER EXCLUSION + CLEANUP + FIREWALL + WINTUN ---
 call :LOG "[STEP 8/9] Applying Defender exclusion, Firewall rules, and starting Wintun [%TUN_IFACE%]..."
@@ -505,7 +505,7 @@ goto :ERR_TUN_IFACE
 call :CONFIGURE_TUN_NETWORK
 set "TUN_ACTIVE=1"
 call :SAVE_SESSION_STATE
-call :LOG "  [OK] Virtual Card [!ACTIVE_TUN_IFACE!] active [IP=%TUN_IP% GW=%TUN_GW% DNS=1.1.1.1/8.8.8.8 MTU=1500 IPv4-Only Private]"
+call :LOG "  [OK] Virtual Card [!ACTIVE_TUN_IFACE!] active [IP=%TUN_IP% GW=%TUN_GW% DNS=1.1.1.1/8.8.8.8 MTU=1280 IPv4-Only Private]"
 
 :: --- STEP 9/9: INSTANT LOCAL CARD & ROUTE READINESS [ZERO EXTRA TESTS] ---
 call :LOG "[STEP 9/9] Confirming Bridge + Wintun PIDs and default route [0.0.0.0 -^> %TUN_GW%]..."
@@ -534,7 +534,7 @@ call :LOG ""
 call :LOG "============================================================================"
 call :LOG "  CONNECTED - FULL-SYSTEM VIRTUAL NETWORK CARD IS ACTIVE [TCP+UDP]"
 call :LOG "============================================================================"
-call :LOG "  Virtual Card  : !ACTIVE_TUN_IFACE! [%TUN_IP%/24 | GW %TUN_GW% | Metric 5 | MTU 1500]"
+call :LOG "  Virtual Card  : !ACTIVE_TUN_IFACE! [%TUN_IP%/24 | GW %TUN_GW% | Metric 5 | MTU 1280]"
 call :LOG "  Owned PIDs    : Bridge=!TURBO_BRIDGE_PID! | Wintun=!TURBO_TUN_PID! [Zero impact on other apps]"
 call :LOG "  DNS Servers   : 1.1.1.1 and 8.8.8.8 [Direct UDP over Phone VPN + Private Profile]"
 call :LOG "  Phone Serial  : !CUR_SERIAL!"
@@ -588,7 +588,7 @@ goto :TUN_DASHBOARD
 
 :DO_TUN_REFRESH
 call :CONFIGURE_TUN_NETWORK
-call :LOG "  [OK] Flushed DNS cache and refreshed [!ACTIVE_TUN_IFACE!] IP/DNS/MTU=1500/Metric=5 routes."
+call :LOG "  [OK] Flushed DNS cache and refreshed [!ACTIVE_TUN_IFACE!] IP/DNS/MTU=1280/Metric=5 routes."
 goto :TUN_DASHBOARD
 
 :LAUNCH_WINTUN_ATTEMPT
@@ -598,7 +598,7 @@ if exist "%TUN_LOG%" del /f /q "%TUN_LOG%" >nul 2>&1
 if exist "%TUN_ERR_LOG%" del /f /q "%TUN_ERR_LOG%" >nul 2>&1
 if exist "%TUN_PID_FILE%" del /f /q "%TUN_PID_FILE%" >nul 2>&1
 set "TURBO_RUN_EXE=%TUN_EXE%"
-set "TURBO_RUN_ARGS=--device !TURBO_DEV_SPEC! --proxy socks5://127.0.0.1:!CUR_BRIDGE_PORT! --mtu 1500 --loglevel info"
+set "TURBO_RUN_ARGS=--device !TURBO_DEV_SPEC! --proxy socks5://127.0.0.1:!CUR_BRIDGE_PORT! --mtu 1280 --tcp-auto-tuning --tcp-rcvbuf 2m --tcp-sndbuf 2m --loglevel info"
 set "TURBO_RUN_DIR=%TUN_DIR%"
 set "TURBO_OUT_LOG=%TUN_LOG%"
 set "TURBO_ERR_LOG_ENV=%TUN_ERR_LOG%"
@@ -685,7 +685,7 @@ call :DETECT_TOOLS
 call :LOG_INIT
 
 call :LOG "============================================================================"
-call :LOG "  TurboUSB Pro v5.6 - Isolated Lightweight Proxy-Only Mode [Browsers Only]"
+call :LOG "  TurboUSB Pro v5.7 - Isolated Lightweight Proxy-Only Mode [Browsers Only]"
 call :LOG "  Note: Proxy-Only mode is for Browsers ONLY. For Proton VPN, use [1] or [2]."
 call :LOG "  Log File : %LOG_FILE%"
 call :LOG "============================================================================"
@@ -850,7 +850,7 @@ for /f "usebackq delims=" %%C in ("%PS_TMP%") do set "NEED_COMPILE=%%C"
 if "!NEED_COMPILE!"=="0" goto :VERIFY_BRIDGE_BIN
 
 :DO_COMPILE_BRIDGE
-call :LOG "  [BUILD] Compiling native Windows SOCKS5 TCP+UDP bridge [1MB Buffers + KeepAlive]..."
+call :LOG "  [BUILD] Compiling native Windows SOCKS5 bridge [IOCP Async + Multi-Lane DNS/UDP]..."
 if exist "%BRIDGE_EXE%" del /f /q "%BRIDGE_EXE%" >nul 2>&1
 if exist "%BRIDGE_VER_FILE%" del /f /q "%BRIDGE_VER_FILE%" >nul 2>&1
 set "CSC_EXE="
@@ -899,19 +899,19 @@ set "PREP_OK=1"
 exit /b 0
 
 :: ============================================================================
-:: HELPER: CONFIGURE WINTUN CARD [IP, DNS, MTU=1500, METRIC=5, PRIVATE, IPv4]
+:: HELPER: CONFIGURE WINTUN CARD [IP, DNS, MTU=1280, METRIC=5, PRIVATE, IPv4]
 :: ============================================================================
 :CONFIGURE_TUN_NETWORK
 netsh interface ipv4 set address name="!ACTIVE_TUN_IFACE!" source=static addr=%TUN_IP% mask=%TUN_MASK% gateway=%TUN_GW% gwmetric=5 >nul 2>&1
 netsh interface ipv4 set dnsservers name="!ACTIVE_TUN_IFACE!" source=static address=1.1.1.1 register=none validate=no >nul 2>&1
 netsh interface ipv4 add dnsservers name="!ACTIVE_TUN_IFACE!" address=8.8.8.8 index=2 validate=no >nul 2>&1
-netsh interface ipv4 set subinterface "!ACTIVE_TUN_IFACE!" mtu=1500 store=active >nul 2>&1
+netsh interface ipv4 set subinterface "!ACTIVE_TUN_IFACE!" mtu=1280 store=active >nul 2>&1
 netsh interface ipv4 set interface "!ACTIVE_TUN_IFACE!" metric=5 >nul 2>&1
-:: Harden active Wintun adapter [Private + IPv4-only + Metric 5 + guaranteed 0.0.0.0/0 route] for Proton VPN Smart mode
+:: Harden active Wintun adapter [Private + IPv4-only + Metric 5 + MTU 1280 + guaranteed 0.0.0.0/0 route] for Proton VPN Smart mode
 set "TURBO_IF=!ACTIVE_TUN_IFACE!"
 set "TURBO_GW=%TUN_GW%"
 set "TURBO_IP=%TUN_IP%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ifName=$env:TURBO_IF; try { Set-NetConnectionProfile -InterfaceAlias $ifName -NetworkCategory Private -ErrorAction SilentlyContinue } catch {}; try { Disable-NetAdapterBinding -Name $ifName -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue } catch {}; try { Set-NetIPInterface -InterfaceAlias $ifName -AddressFamily IPv4 -InterfaceMetric 5 -NlMtuBytes 1500 -ErrorAction SilentlyContinue } catch {}; try { Set-DnsClient -InterfaceAlias $ifName -RegisterThisConnectionsAddress $false -ErrorAction SilentlyContinue } catch {}; try { $ipObj=Get-NetIPAddress -InterfaceAlias $ifName -AddressFamily IPv4 -ErrorAction Stop | Select-Object -First 1; if($ipObj){ $hasDef=Get-NetRoute -InterfaceIndex $ipObj.InterfaceIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue; if(-not $hasDef){ New-NetRoute -InterfaceIndex $ipObj.InterfaceIndex -DestinationPrefix '0.0.0.0/0' -NextHop $env:TURBO_GW -RouteMetric 5 -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Out-Null } } } catch {}" >nul 2>&1
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ifName=$env:TURBO_IF; try { Set-NetConnectionProfile -InterfaceAlias $ifName -NetworkCategory Private -ErrorAction SilentlyContinue } catch {}; try { Disable-NetAdapterBinding -Name $ifName -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue } catch {}; try { Set-NetIPInterface -InterfaceAlias $ifName -AddressFamily IPv4 -InterfaceMetric 5 -NlMtuBytes 1280 -ErrorAction SilentlyContinue } catch {}; try { Set-DnsClient -InterfaceAlias $ifName -RegisterThisConnectionsAddress $false -ErrorAction SilentlyContinue } catch {}; try { $ipObj=Get-NetIPAddress -InterfaceAlias $ifName -AddressFamily IPv4 -ErrorAction Stop | Select-Object -First 1; if($ipObj){ $hasDef=Get-NetRoute -InterfaceIndex $ipObj.InterfaceIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue; if(-not $hasDef){ New-NetRoute -InterfaceIndex $ipObj.InterfaceIndex -DestinationPrefix '0.0.0.0/0' -NextHop $env:TURBO_GW -RouteMetric 5 -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Out-Null } } } catch {}" >nul 2>&1
 ipconfig /flushdns >nul 2>&1
 exit /b 0
 
@@ -948,7 +948,7 @@ if not defined AUTO_SCENARIO set "AUTO_SCENARIO=PHONE_VPN"
 findstr /I "package:" "%PS_TMP%" >nul 2>&1
 if !errorlevel! neq 0 (
     if defined APK_FILE (
-        call :LOG "  [AUTO-INSTALL] TurboUSB Pro not found on phone. Installing v5.6 APK over USB..."
+        call :LOG "  [AUTO-INSTALL] TurboUSB Pro not found on phone. Installing v5.7 APK over USB..."
         "!ADB_EXE!" -s !CUR_SERIAL! install -r -d "%APK_FILE%" >> "%LOG_FILE%" 2>&1
         timeout /t 1 /nobreak >nul
     ) else (
@@ -1059,7 +1059,7 @@ call :CLEANUP_ALL
 goto :PROMPT_RETRY
 
 :ERR_TUN_IFACE
-call :LOG "  [FAIL] Wintun virtual adapter [!ACTIVE_TUN_IFACE!] could not mount after all 3 attempts [Build v5.6.0]."
+call :LOG "  [FAIL] Wintun virtual adapter [!ACTIVE_TUN_IFACE!] could not mount after all 3 attempts [Build v5.7.0]."
 call :LOG "  [INFO] Running from: %SCRIPT_DIR%"
 if exist "%TUN_LOG%" (
     call :LOG "  --- Last tun2socks stdout [tun2socks.log] ---"
@@ -1136,7 +1136,7 @@ goto :MAIN_MENU
 cls
 call :DETECT_TOOLS
 echo ============================================================================
-echo   TurboUSB Pro v5.6 - Bulletproof Offline Tool Installer [Proton VPN + DoH]
+echo   TurboUSB Pro v5.7 - Bulletproof Offline Tool Installer [Proton VPN + DoH]
 echo   Installs: Isolated ADB + tun2socks + Wintun + Portable Python + Shortcut
 echo ============================================================================
 echo.
@@ -1194,7 +1194,7 @@ goto :MAIN_MENU
 cls
 call :DETECT_TOOLS
 echo ============================================================================
-echo   TurboUSB Pro v5.6 - Fast 1-Click USB APK Installer [2-Second Clean Install]
+echo   TurboUSB Pro v5.7 - Fast 1-Click USB APK Installer [2-Second Clean Install]
 echo ============================================================================
 echo.
 if not defined APK_FILE (
@@ -1242,7 +1242,7 @@ if not defined APK_SERIAL (
 
 echo   [OK] Phone detected: !APK_SERIAL!
 echo.
-echo   [2/3] Installing TurboUSB Pro v5.6 directly over USB [fast, no hang]...
+echo   [2/3] Installing TurboUSB Pro v5.7 directly over USB [fast, no hang]...
 "!ADB_EXE!" -s !APK_SERIAL! install -r -d "%APK_FILE%" > "%PS_TMP%" 2>&1
 set "APK_RC=!errorlevel!"
 for /f "usebackq delims=" %%L in ("%PS_TMP%") do echo        %%L
@@ -1254,7 +1254,7 @@ if !errorlevel! equ 0 (
     echo.
     echo   [INFO] Older version has a different signature. Uninstalling old copy cleanly...
     "!ADB_EXE!" -s !APK_SERIAL! uninstall com.aistudio.turbousb.kqmvzr >nul 2>&1
-    echo   [3/3] Re-installing clean TurboUSB Pro v5.6...
+    echo   [3/3] Re-installing clean TurboUSB Pro v5.7...
     "!ADB_EXE!" -s !APK_SERIAL! install -r -d "%APK_FILE%" > "%PS_TMP%" 2>&1
     set "APK_RC=!errorlevel!"
     for /f "usebackq delims=" %%L in ("%PS_TMP%") do echo        %%L
@@ -1263,7 +1263,7 @@ if !errorlevel! equ 0 (
 :APK_INSTALL_DONE
 if !APK_RC! equ 0 (
     echo.
-    echo   [OK] TurboUSB Pro v5.6 installed cleanly on phone !APK_SERIAL!.
+    echo   [OK] TurboUSB Pro v5.7 installed cleanly on phone !APK_SERIAL!.
 ) else (
     echo.
     echo   [WARN] USB install returned code !APK_RC!. Uninstall old app on phone and retry [8].
@@ -1280,11 +1280,11 @@ goto :MAIN_MENU
 :FULL_DIAGNOSTIC_REPORT
 cls
 call :DETECT_TOOLS
-set "CUR_MODE_NAME=Full CMD Diagnostic Report v5.6"
+set "CUR_MODE_NAME=Full CMD Diagnostic Report v5.7"
 call :LOG_INIT
 
 call :LOG "============================================================================"
-call :LOG "  TurboUSB Pro v5.6 - FULL SYSTEM, ISOLATION, WINTUN, TCP and UDP REPORT"
+call :LOG "  TurboUSB Pro v5.7 - FULL SYSTEM, ISOLATION, WINTUN, TCP and UDP REPORT"
 call :LOG "============================================================================"
 call :LOG "  1. Admin Status   : !ADMIN_STATUS!"
 call :LOG "  2. ADB Status     : !ADB_STATUS! [!ADB_EXE!]"

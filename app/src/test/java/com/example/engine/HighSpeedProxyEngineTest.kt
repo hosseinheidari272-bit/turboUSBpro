@@ -34,7 +34,7 @@ class HighSpeedProxyEngineTest {
 
     @Test
     fun `v5 engine defaults to collision-free ports 18080 and 18088 with 512KB buffers 128KB chunks and 512 streams`() {
-        assertEquals("5.6.0", HighSpeedProxyEngine.ENGINE_VERSION)
+        assertEquals("5.7.0", HighSpeedProxyEngine.ENGINE_VERSION)
         assertEquals(18080, HighSpeedProxyEngine.DEFAULT_HTTP_PORT)
         assertEquals(18088, HighSpeedProxyEngine.DEFAULT_SOCKS_PORT)
         assertEquals(18089, HighSpeedProxyEngine.DEFAULT_UDP_RELAY_PORT)

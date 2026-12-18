@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.turbousb.kqmvzr"
     minSdk = 26
     targetSdk = 36
-    versionCode = 15
-    versionName = "5.6.0"
+    versionCode = 16
+    versionName = "5.7.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

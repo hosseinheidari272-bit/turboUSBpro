@@ -10,13 +10,13 @@ import java.util.concurrent.atomic.AtomicReference
  * Solves PdaNet's core bottleneck (static low throughput that never scales up when laptop
  * load surges):
  * - Samples real laptop throughput (bytes/sec) and active TCP+UDP stream pressure every ~250ms.
- * - Immediately upshifts copy chunk size (32KB -> 64KB -> 128KB -> 256KB), socket buffers
- *   (256KB -> 512KB -> 768KB -> 1MB), concurrency headroom (up to 512 streams), Wi-Fi
+ * - Immediately upshifts copy chunk size (64KB -> 128KB -> 192KB -> 256KB), socket buffers
+ *   (512KB -> 512KB -> 768KB -> 1MB), concurrency headroom (up to 512 streams), Wi-Fi
  *   Low-Latency / High-Perf lock, CPU WakeLock, and relay I/O priority as laptop demand rises.
  * - Uses hysteresis hold (8s Fair-Share / 12s Full-Laptop) before gently stepping down one gear
  *   at a time when the laptop becomes idle, preventing gear-hunting mid-download.
- * - Works in BOTH Fair-Share (ECO <-> HYPER_SURGE on demand) and Full-Laptop
- *   (BOOST floor <-> HYPER_SURGE instant surge).
+ * - Works in BOTH Fair-Share (stronger 64KB/512KB ECO floor <-> HYPER_SURGE on demand) and
+ *   Full-Laptop (BOOST floor <-> HYPER_SURGE instant surge).
  */
 class AdaptiveSpeedGovernor {
 
@@ -155,23 +155,24 @@ class AdaptiveSpeedGovernor {
         return when {
             // Gear 4 (HYPER_SURGE): heavy download, streaming burst, Proton VPN full load, or Full-Laptop surge
             bps >= HYPER_SURGE_BPS ||
-                totalStreams >= 24 ||
-                (isFullLaptop && (bps >= FULL_LAPTOP_SURGE_BPS || totalStreams >= 8 || activeUdpSessions >= 2)) ->
+                totalStreams >= 12 ||
+                (chainedTunnelMode && activeUdpSessions >= 2 && bps >= BOOST_BPS) ||
+                (isFullLaptop && (bps >= FULL_LAPTOP_SURGE_BPS || totalStreams >= 4 || activeUdpSessions >= 1)) ->
                 SpeedGear.HYPER_SURGE
 
             // Gear 3 (BOOST): active Proton VPN / video / multi-tab load, or Full-Laptop baseline
             isFullLaptop ||
                 bps >= BOOST_BPS ||
-                totalStreams >= 10 ||
-                (chainedTunnelMode && (totalStreams >= 2 || bps >= CRUISE_BPS)) ||
+                totalStreams >= 5 ||
+                (chainedTunnelMode && (totalStreams >= 1 || bps >= CRUISE_BPS)) ||
                 activeUdpSessions >= 2 ->
                 SpeedGear.BOOST
 
             // Gear 2 (CRUISE): active browsing / messaging / light downloads
-            bps >= CRUISE_BPS || totalStreams >= 3 || activeUdpSessions >= 1 ->
+            bps >= CRUISE_BPS || totalStreams >= 2 || activeUdpSessions >= 1 ->
                 SpeedGear.CRUISE
 
-            // Gear 1 (ECO): laptop idle in Fair-Share mode (keeps phone cool & silky smooth)
+            // Gear 1 (ECO): laptop idle in Fair-Share mode (stronger 64KB/512KB floor)
             else -> SpeedGear.ECO
         }
     }
@@ -182,10 +183,10 @@ class AdaptiveSpeedGovernor {
     }
 
     companion object {
-        const val CRUISE_BPS: Double = 100.0 * 1024.0          // 100 KB/s
-        const val BOOST_BPS: Double = 750.0 * 1024.0           // 750 KB/s
-        const val FULL_LAPTOP_SURGE_BPS: Double = 750.0 * 1024.0 // 750 KB/s triggers HYPER_SURGE in Full-Laptop
-        const val HYPER_SURGE_BPS: Double = 3.5 * 1024.0 * 1024.0 // 3.5 MB/s triggers HYPER_SURGE in Fair-Share
+        const val CRUISE_BPS: Double = 32.0 * 1024.0            // 32 KB/s
+        const val BOOST_BPS: Double = 250.0 * 1024.0            // 250 KB/s
+        const val FULL_LAPTOP_SURGE_BPS: Double = 250.0 * 1024.0 // 250 KB/s triggers HYPER_SURGE in Full-Laptop
+        const val HYPER_SURGE_BPS: Double = 1.5 * 1024.0 * 1024.0 // 1.5 MB/s triggers HYPER_SURGE in Fair-Share
         const val FAIR_SHARE_HOLD_MS: Long = 8_000L
         const val FULL_LAPTOP_HOLD_MS: Long = 12_000L
     }
